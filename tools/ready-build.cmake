@@ -6,15 +6,17 @@
 #
 #   cmake -P tools/ready-build.cmake <build folder> [<Loom checkout>]
 #
-# Loom stands beside Zengine (`../Loom` unless named; cloned from GitHub when it is not there), is
-# built and installed into the build folder, and Zengine is configured and built against it there,
-# so the build folder holds `loom/` (Loom's tree), `loom-install/` (the installed package Zengine
-# finds) and `zengine/` (Zengine's tree). It writes `CMakeUserPresets.json` here too, a `ready`
-# preset naming that tree, its compilers and the Loom it found, so an IDE that reads CMake presets
-# (CLion, Visual Studio Code's CMake Tools) opens the checkout ready to build. Run again, it moves
-# each checkout forward to its upstream branch when it is clean and can fast-forward, says so when
-# it cannot and leaves it, and rebuilds only what changed: an installed Loom file whose bytes did
-# not change keeps its time, so Zengine rebuilds only what the new Loom changed.
+# Loom stands beside Zengine (`../Loom` unless named; cloned from GitHub when it is not there), at
+# the commit Zengine pins (`cmake/ZengineLoom.cmake`), is built and installed into the build folder,
+# and Zengine is configured and built against it there, so the build folder holds `loom/` (Loom's
+# tree), `loom-install/` (the installed package Zengine finds) and `zengine/` (Zengine's tree). It
+# writes `CMakeUserPresets.json` here too, a `ready` preset naming that tree, its compilers and the
+# Loom it found, so an IDE that reads CMake presets (CLion, Visual Studio Code's CMake Tools) opens
+# the checkout ready to build. Run again, it moves Zengine forward to its upstream branch when it is
+# clean and can fast-forward, and Loom to the commit Zengine then pins when it is clean and on
+# `main` or on no branch, says so when it cannot and leaves it, and rebuilds only what changed: an
+# installed Loom file whose bytes did not change keeps its time, so Zengine rebuilds only what the
+# new Loom changed.
 #
 # It needs what building Zengine needs and nothing more: CMake, Git, a C++ compiler on PATH (in the
 # MSYS2 MinGW64 shell on Windows), and Ninja when it is there (CMake's default generator when not).
@@ -138,15 +140,62 @@ function(ready_update name dir)
     message(STATUS "ready-build: ${name} at ${at}")
 endfunction()
 
+# Puts the Loom checkout at the commit Zengine pins, on no branch, so its own branches stay where
+# they are; says why when it is left as it is. A checkout on a branch other than `main` is someone's
+# work on Loom, and is built as it stands.
+function(ready_pin dir commit)
+    string(SUBSTRING "${commit}" 0 7 short)
+    execute_process(COMMAND "${ready_git}" -C "${dir}" rev-parse HEAD
+                    OUTPUT_VARIABLE head RESULT_VARIABLE rc OUTPUT_STRIP_TRAILING_WHITESPACE)
+    if(NOT rc EQUAL 0)
+        message(FATAL_ERROR "ready-build: ${dir} is not a Git checkout of Loom")
+    endif()
+    execute_process(COMMAND "${ready_git}" -C "${dir}" status --porcelain --untracked-files=no
+                    OUTPUT_VARIABLE changed OUTPUT_STRIP_TRAILING_WHITESPACE)
+    execute_process(COMMAND "${ready_git}" -C "${dir}" rev-parse --abbrev-ref HEAD
+                    OUTPUT_VARIABLE branch OUTPUT_STRIP_TRAILING_WHITESPACE)
+    set(left "")
+    if(head STREQUAL commit)
+        # already there
+    elseif(NOT changed STREQUAL "")
+        set(left "has uncommitted changes")
+    elseif(NOT branch STREQUAL "main" AND NOT branch STREQUAL "HEAD")
+        set(left "is on the branch ${branch}")
+    else()
+        execute_process(COMMAND "${ready_git}" -C "${dir}" cat-file -e "${commit}^{commit}"
+                        RESULT_VARIABLE rc ERROR_QUIET)
+        if(NOT rc EQUAL 0)
+            execute_process(COMMAND "${ready_git}" -C "${dir}" fetch --quiet "${ready_loom_url}" "${commit}"
+                            RESULT_VARIABLE rc)
+        endif()
+        if(rc EQUAL 0)
+            execute_process(COMMAND "${ready_git}" -C "${dir}" checkout --quiet --detach "${commit}"
+                            RESULT_VARIABLE rc)
+        endif()
+        if(NOT rc EQUAL 0)
+            set(left "could not be moved")
+        endif()
+    endif()
+    if(NOT left STREQUAL "")
+        message(STATUS "ready-build: Loom ${left}, so it is left at what it holds, not the ${short} "
+                       "Zengine pins")
+    endif()
+    execute_process(COMMAND "${ready_git}" -C "${dir}" log -1 "--format=%h %s"
+                    OUTPUT_VARIABLE at OUTPUT_STRIP_TRAILING_WHITESPACE)
+    message(STATUS "ready-build: Loom at ${at}")
+endfunction()
+
 # ---- the checkouts ------------------------------------------------------------------------------
+# Zengine first, since the commit it moves to names the Loom to build it with.
+ready_update(Zengine "${ready_zengine}")
+include("${ready_zengine}/cmake/ZengineLoom.cmake")
 if(NOT EXISTS "${ready_loom}")
     ready_run("Loom cloned into ${ready_loom}" "${ready_git}" clone --quiet "${ready_loom_url}" "${ready_loom}")
 elseif(NOT EXISTS "${ready_loom}/CMakeLists.txt" OR NOT EXISTS "${ready_loom}/include/zen")
     message(FATAL_ERROR "ready-build: ${ready_loom} is not a Loom checkout; name one, or a folder "
                         "that does not exist yet to clone it there")
 endif()
-ready_update(Loom "${ready_loom}")
-ready_update(Zengine "${ready_zengine}")
+ready_pin("${ready_loom}" "${zengine_loom_commit}")
 
 # ---- Loom, built and installed into the build folder --------------------------------------------
 set(ready_loom_tree "${ready_build}/loom")

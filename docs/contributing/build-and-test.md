@@ -11,6 +11,27 @@ runs which lane, and with how much memory, is
 
 ## How Zengine gets the Loom
 
+### The Loom it is built with
+
+Zengine pins its Loom: one commit, named in
+[`cmake/ZengineLoom.cmake`](../../cmake/ZengineLoom.cmake) and nowhere else. CI, the weekly mutants,
+the nightly package and `tools/ready-build.cmake` all read it there, so Loom's `main` moves without
+turning anything here red. A Loom you build by hand is put at the same commit first:
+
+```sh
+# from the folder that holds both checkouts
+git -C Loom fetch origin
+git -C Loom checkout --detach "$(sed -n 's/^set(zengine_loom_commit \(.*\))$/\1/p' Zengine/cmake/ZengineLoom.cmake)"
+```
+
+**To move the pin**, change that one commit, in a pull request that changes nothing else but what the
+new Loom asks for. Any commit GitHub holds for Loom will do while you work, one on a branch of
+Loom's included; what merges here names one on Loom's `main`. CI then builds and runs everything
+against the new Loom, and its MSVC job, which is advisory, does so in the next nightly run. The
+release series of the two must agree for the nightly package to be made
+([packaging](../../agents/packaging.md)). Loom's own repository tries its `main` against this one
+every week, reports what fails and what has merged since the pin, and blocks nothing.
+
 Two paths, and the same target names either way — the Loom's export sets `EXPORT_NAME` to match
 its in-tree aliases (`loom::core`, `loom::switchboard`, `loom::kernel`), so the override is a
 genuine drop-in and the two paths cannot silently come to mean different things.
@@ -21,7 +42,7 @@ genuine drop-in and the two paths cannot silently come to mean different things.
 would. Two steps, because a stranger cannot skip the install:
 
 ```sh
-# in Loom -- build and install
+# in Loom, at the commit above -- build and install
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
 cmake --build build -j"$(nproc)"
 cmake --install build --prefix "$PWD/build/_install"

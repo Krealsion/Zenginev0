@@ -10,23 +10,13 @@ on:
   # reads its family's newest, the nightly's among them.
   schedule:
     - cron: '17 9 * * *'
-  # The hourly check (stores.yml) calls this workflow on `main` when a compiler cache's store is
-  # behind Loom's `main`: the build jobs run, rebuild and save their stores as a push's run does,
-  # and no other job runs (VM-LANE-23).
-  workflow_call:
-    inputs:
-      refresh:
-        description: Rebuild the compiler caches' stores on main, the build jobs alone
-        type: boolean
-        default: false
 
 permissions:
   contents: read
 
 # A pull request's newer push cancels its run in progress. A push to `main` has a group of its own,
 # so no run on `main` waits behind another and is replaced before it starts: each judges and builds
-# its own push (VM-LANE-06). The hourly check's run calls this workflow under its own name
-# (stores.yml), so its group is none of these, and it holds or replaces no run of this workflow.
+# its own push (VM-LANE-06).
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}${{ github.event_name == 'push' && format('-{0}', github.sha) || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -41,7 +31,6 @@ jobs:
   # the build lanes are red, and the stranger lane needs nothing but source and a Loom.
   zengine-commit-attribution:
     name: Zengine / commit attribution
-    if: ${{ !inputs.refresh }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -96,7 +85,6 @@ jobs:
   # The documentation lane's checks, on every change: they read the source tree, not a build.
   zengine-documentation:
     name: Zengine / documentation lane
-    if: ${{ !inputs.refresh }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -111,7 +99,7 @@ jobs:
         run: cmake -DZEN_LANE_KIND=OFF -P tests/documentation_lane.cmake
 
   resolve-loom:
-    name: Resolve canonical Loom
+    name: Resolve the pinned Loom
     needs: zengine-change-kind
     if: ${{ !cancelled() && needs.zengine-change-kind.outputs.compiled != 'false' }}
     runs-on: ubuntu-24.04
@@ -119,15 +107,20 @@ jobs:
     outputs:
       sha: ${{ steps.loom.outputs.sha }}
     steps:
-      - name: Resolve Loom main once for this run
+      - name: Check out Zengine
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Read the Loom commit Zengine pins
         id: loom
         run: |
-          loom_sha="$(git ls-remote https://github.com/Krealsion/Loom.git refs/heads/main | awk 'NR == 1 { print $1 }')"
+          loom_sha="$(sed -n 's/^set(zengine_loom_commit \([0-9a-f]\{40\}\))$/\1/p' cmake/ZengineLoom.cmake)"
           if [[ ! "$loom_sha" =~ ^[0-9a-f]{40}$ ]]; then
-            echo "Could not resolve canonical Loom main" >&2
+            echo "cmake/ZengineLoom.cmake names no Loom commit, set(zengine_loom_commit <40 digits>)" >&2
             exit 1
           fi
-          echo "Canonical Loom: $loom_sha"
+          echo "Pinned Loom: $loom_sha"
           echo "sha=$loom_sha" >> "$GITHUB_OUTPUT"
           echo "$loom_sha" > "$RUNNER_TEMP/loom-commit.txt"
 
@@ -224,10 +217,10 @@ jobs:
       # store and rebuilds only what the image changed. Every run restores the newest store `main`
       # saved for its job, compiler and Loom, else the newest for its job and compiler, and says
       # which in its summary (tests/ci_store.py). Only a run on `main` saves one, and only while its
-      # commit is `main`'s tip and its Loom Loom's `main`, so the newest store is the newest pair; a
-      # pull request's run never saves. A Loom merge leaves every store behind, and the hourly check
-      # (stores.yml) runs these jobs on `main` again (VM-LANE-23). A product is never taken from it:
-      # the objects only feed this job's links, and Loom's build above has no launcher.
+      # commit is `main`'s tip, so the newest store is the newest commit's; a pull request's run
+      # never saves. The Loom moves only when a commit moves its pin, and the push that merges it
+      # saves stores built with the new one (VM-LANE-23). A product is never taken from it: the
+      # objects only feed this job's links, and Loom's build above has no launcher.
       - name: Fetch pinned ccache 4.13.6
         id: ccache
         run: |
@@ -366,14 +359,12 @@ jobs:
           cmake -DZEN_BUILD_DIR=build -DZEN_WORK="$RUNNER_TEMP/zengine-build" -P tests/build/run.cmake
 
       # Only `main` saves, only while this run's store would be the newest -- its commit `main`'s
-      # tip and its Loom Loom's `main`, else a newer run saves -- and only what this run used:
-      # entries no compile read since the job began are dropped first, so the store follows `main`.
+      # tip, else a newer run saves -- and only what this run used: entries no compile read since
+      # the job began are dropped first, so the store follows `main`.
       - name: Ask whether this run's store would be the newest
         id: newest
         if: ${{ !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
-        env:
-          LOOM_SHA: ${{ needs.resolve-loom.outputs.sha }}
-        run: python3 tests/ci_store.py newest --zengine "$GITHUB_SHA" --loom "$LOOM_SHA"
+        run: python3 tests/ci_store.py newest --zengine "$GITHUB_SHA"
 
       - name: Keep only what this run used
         if: ${{ !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.newest.outputs.save == 'true' }}
@@ -540,9 +531,7 @@ jobs:
       - name: Ask whether this run's store would be the newest
         id: newest
         if: ${{ !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
-        env:
-          LOOM_SHA: ${{ needs.resolve-loom.outputs.sha }}
-        run: python3 tests/ci_store.py newest --zengine "$GITHUB_SHA" --loom "$LOOM_SHA"
+        run: python3 tests/ci_store.py newest --zengine "$GITHUB_SHA"
 
       - name: Keep only what this run used
         if: ${{ !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.newest.outputs.save == 'true' }}
@@ -789,9 +778,7 @@ jobs:
       - name: Ask whether this run's store would be the newest
         id: newest
         if: ${{ !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
-        env:
-          LOOM_SHA: ${{ needs.resolve-loom.outputs.sha }}
-        run: python3 tests/ci_store.py newest --zengine "$GITHUB_SHA" --loom "$LOOM_SHA"
+        run: python3 tests/ci_store.py newest --zengine "$GITHUB_SHA"
 
       - name: Keep only what this run used
         if: ${{ !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.newest.outputs.save == 'true' }}
@@ -962,10 +949,8 @@ jobs:
         id: newest
         if: ${{ !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
         shell: pwsh
-        env:
-          LOOM_SHA: ${{ needs.resolve-loom.outputs.sha }}
         run: |
-          python tests/ci_store.py newest --zengine $env:GITHUB_SHA --loom $env:LOOM_SHA
+          python tests/ci_store.py newest --zengine $env:GITHUB_SHA
           exit $LASTEXITCODE
 
       - name: Keep only what this run used
@@ -996,7 +981,7 @@ jobs:
   zengine-windows-msvc-stranger:
     name: Zengine / Windows / MSVC Loom stranger, nothing added (advisory -- the released toolchain, not the maintainers' local build)
     needs: [zengine-change-kind, resolve-loom]
-    if: ${{ !cancelled() && github.event_name == 'schedule' && !inputs.refresh && needs.zengine-change-kind.outputs.compiled != 'false' && needs.resolve-loom.result == 'success' }}
+    if: ${{ !cancelled() && github.event_name == 'schedule' && needs.zengine-change-kind.outputs.compiled != 'false' && needs.resolve-loom.result == 'success' }}
     runs-on: windows-2025
     continue-on-error: true
     # NINETY MINUTES, the sanitizer job's: with no compiler cache the job reaches the package

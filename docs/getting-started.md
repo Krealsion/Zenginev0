@@ -20,12 +20,14 @@ Both projects install as ordinary CMake packages, so an external project finds t
 way it finds anything else.
 
 ```sh
+git clone https://github.com/Krealsion/Zenginev0 Zengine
 git clone https://github.com/Krealsion/Loom
+# the Loom that Zengine pins, the one it is known to build and pass with
+git -C Loom checkout --detach "$(sed -n 's/^set(zengine_loom_commit \(.*\))$/\1/p' Zengine/cmake/ZengineLoom.cmake)"
 cmake -S Loom -B Loom/build -DCMAKE_BUILD_TYPE=Debug
 cmake --build Loom/build -j
 cmake --install Loom/build --prefix "$PWD/deps"
 
-git clone https://github.com/Krealsion/Zengine
 cmake -S Zengine -B Zengine/build -DCMAKE_PREFIX_PATH="$PWD/deps"
 cmake --build Zengine/build -j
 cmake --install Zengine/build --prefix "$PWD/deps"

@@ -92,8 +92,9 @@ limitations](workshop/docs/limitations.md#the-package-a-stranger-downloads-is-an
 Zengine consumes the Loom as an installed package — the same way any third party would.
 
 ```sh
-# 1. build and install the Loom
+# 1. build and install the Loom, at the commit Zengine pins (this checkout is Zengine/)
 git clone https://github.com/Krealsion/Loom
+git -C Loom checkout --detach "$(sed -n 's/^set(zengine_loom_commit \(.*\))$/\1/p' Zengine/cmake/ZengineLoom.cmake)"
 cmake -S Loom -B Loom/build -DCMAKE_BUILD_TYPE=Debug
 cmake --build Loom/build -j
 cmake --install Loom/build --prefix "$PWD/deps"

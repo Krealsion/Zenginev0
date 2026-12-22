@@ -50,7 +50,8 @@ earns being a weave of its own, and when it is a library of another, is
 The official lane runs on Linux, and Zengine builds against an installed Loom:
 
 ```bash
-# once, in ../Loom:  cmake --build build -j && cmake --install build --prefix build/_install
+# once, in ../Loom, at the commit cmake/ZengineLoom.cmake pins:
+#   cmake -S . -B build && cmake --build build -j && cmake --install build --prefix build/_install
 cmake -S . -B build -DCMAKE_PREFIX_PATH="$PWD/../Loom/build/_install"
 cmake --build build -j"$(nproc)"
 cmake -DZEN_BUILD_DIR=build -P tests/verify.cmake        # the official lane
@@ -64,9 +65,10 @@ cmake -P tests/documentation_lane.cmake
   cloned when it is not there; a second argument names another checkout), builds and installs it
   into the build folder, and configures and builds Zengine there against it. It writes a `ready`
   preset into `CMakeUserPresets.json`, so an IDE that reads CMake presets, CLion among them,
-  opens the checkout ready to build. Run it again to move both checkouts forward to their upstream
-  branches and rebuild only what changed; a checkout with uncommitted changes, or no upstream, is
-  left at what it holds. It builds as many jobs at once as the memory available when it starts
+  opens the checkout ready to build. Run it again to move Zengine forward to its upstream branch
+  and Loom to the commit Zengine pins, and rebuild only what changed; a checkout with uncommitted
+  changes, a Zengine with no upstream, or a Loom on a branch other than `main`, is left at what it
+  holds. It builds as many jobs at once as the memory available when it starts
   holds, at one heavy unit a job and no more than the cores, and says the count it chose;
   `-DREADY_JOBS=<n>` before `-P` sets the count instead.
 - **Quote `tests/verify.cmake`, never a bare `ctest`.** A bare run cannot tell whether the tests
@@ -84,6 +86,9 @@ cmake -P tests/documentation_lane.cmake
   a guide a compiled test reads, which that list names.
 - **Say which green you proved**: this repository's, in which configuration, with which compiler.
   Zengine's lane never runs Loom's suite. A green is never bare, and never a bare "Windows".
+- **Zengine pins its Loom**, one commit named in `cmake/ZengineLoom.cmake`, and CI builds against
+  that one: [the Loom it is built with](docs/contributing/build-and-test.md#the-loom-it-is-built-with)
+  says how to move it.
 - **Stranger-by-default is deliberate** (`ZEN_LOOM_DEV=OFF`): an unexported-surface mistake must
   fail on every machine, not only in CI. `-DZEN_LOOM_DEV=ON` is the sibling override.
 - Weave libraries go through `zengine_weave()` (which applies Loom's reloadable-lifetime contract);
