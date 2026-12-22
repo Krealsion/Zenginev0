@@ -36,9 +36,9 @@ if(NOT TARGET loom::host-policy)
 "  through Loom's installed deciding half, loom::host-policy. Without it the app host is not\n"
 "  built, and the app_host, launcher and view_builder suites, which start it, cannot be.\n"
 "WHICH LOOM THE SUITES NEED\n"
-"  One whose package installs loom::host-policy, as Loom's main does: the Loom CI builds\n"
-"  against (.github/workflows/ci.yml, \"Resolve canonical Loom\"). An older install lacks it;\n"
-"  install Loom's main and point CMAKE_PREFIX_PATH at that prefix.\n"
+"  One whose package installs loom::host-policy, as the Loom Zengine pins does: the commit\n"
+"  cmake/ZengineLoom.cmake names, which CI builds against. An older install lacks it; install\n"
+"  Loom at that commit and point CMAKE_PREFIX_PATH at that prefix.\n"
 "IF YOU ONLY WANT THE LIBRARY\n"
 "  Configure with -DBUILD_TESTING=OFF: the library and Workshop build without the app host.")
 endif()

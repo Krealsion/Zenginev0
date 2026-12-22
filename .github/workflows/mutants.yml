@@ -20,21 +20,26 @@ concurrency:
 
 jobs:
   resolve-loom:
-    name: Resolve canonical Loom
+    name: Resolve the pinned Loom
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
       sha: ${{ steps.loom.outputs.sha }}
     steps:
-      - name: Resolve Loom main once for this run
+      - name: Check out Zengine
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Read the Loom commit Zengine pins
         id: loom
         run: |
-          loom_sha="$(git ls-remote https://github.com/Krealsion/Loom.git refs/heads/main | awk 'NR == 1 { print $1 }')"
+          loom_sha="$(sed -n 's/^set(zengine_loom_commit \([0-9a-f]\{40\}\))$/\1/p' cmake/ZengineLoom.cmake)"
           if [[ ! "$loom_sha" =~ ^[0-9a-f]{40}$ ]]; then
-            echo "Could not resolve canonical Loom main" >&2
+            echo "cmake/ZengineLoom.cmake names no Loom commit, set(zengine_loom_commit <40 digits>)" >&2
             exit 1
           fi
-          echo "Canonical Loom: $loom_sha"
+          echo "Pinned Loom: $loom_sha"
           echo "sha=$loom_sha" >> "$GITHUB_OUTPUT"
 
   # A PIECE: the tree built as the Linux lane builds it, then its share of the corpus, every

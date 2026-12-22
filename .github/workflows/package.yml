@@ -73,7 +73,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-          HEAD_REF: ${{ github.event.pull_request.head.ref || '' }}
           REPO: ${{ github.repository }}
           PUBLISH: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.publish) }}
         run: |
@@ -86,20 +85,11 @@ jobs:
               | sed -n 's/^set(ZENGINE_SERIES \([0-9][0-9]*\.[0-9][0-9]*\))$/\1/p'
           }
           if [ "$EVENT" = pull_request ]; then
-            # A DRY RUN of the change itself, at the Loom branch of this pull request's branch name
-            # when Loom has one -- a change made in both repositories at once -- else at Loom main
-            # as CI resolves it now.
+            # A DRY RUN of the change itself, at the Loom it pins, as CI builds it.
             commit="$HEAD_SHA"
-            loom=""
-            if [ -n "$HEAD_REF" ]; then
-              loom="$(git ls-remote "$LOOM_URL" "refs/heads/$HEAD_REF" | awk 'NR == 1 { print $1 }')"
-            fi
-            if [ -n "$loom" ]; then
-              echo "dry run: this pull request's head $commit, Loom's branch of the same name, $HEAD_REF, at $loom"
-            else
-              loom="$(git ls-remote "$LOOM_URL" refs/heads/main | awk 'NR == 1 { print $1 }')"
-              echo "dry run: this pull request's head $commit, Loom main $loom"
-            fi
+            loom="$(git show "$commit:cmake/ZengineLoom.cmake" \
+              | sed -n 's/^set(zengine_loom_commit \([0-9a-f]\{40\}\))$/\1/p')"
+            echo "dry run: this pull request's head $commit, the Loom it pins $loom"
           else
             # THE NEWEST MAIN COMMIT CI PASSED, with the Loom commit that run recorded.
             commit=""; loom=""

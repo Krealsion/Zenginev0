@@ -146,9 +146,10 @@ inheriting a cold dependency population; same code, same lock, two orders of mag
 
 ## VM-LANE-23 — CI's compiler cache is written by `main` alone
 
-METHOD — CI's compiler cache holds intermediates only, saved by `main` alone; an hourly check, `stores.yml`, rebuilds a store once Loom's `main` passes the Loom its key names, and keeps a family's newest two.
-BECAUSE — a pull request's objects would feed `main`'s next build, and an object only feeds a link, so a hit is never provenance. A run saves only while its commit and Loom are each `main`'s, so
-the newest store is the newest pair. A restore reads a family's newest, and GitHub evicts the least recently read first: with the rest deleted, what goes first is a store no run restores.
+METHOD — CI's compiler cache holds intermediates only, saved by `main` alone; `stores.yml` keeps a family's newest two, every hour.
+BECAUSE — a pull request's objects would feed `main`'s next build, and an object only feeds a link, so a hit is never provenance. A run saves only while its commit is `main`'s tip, so the newest
+store is the newest commit's, built with the Loom that commit pins. A restore reads a family's newest, and GitHub evicts the least recently read first: with the rest deleted, what goes first is
+a store no run restores.
 
 ## VM-LANE-24 — The compiler cache comes in on CI's configure line alone
 
@@ -263,9 +264,9 @@ nowhere yet
 nowhere yet
 
 ### VM-LANE-23
-`.github/workflows/ci.yml` ZEN_CCACHE refresh cache-matched-key
-`.github/workflows/stores.yml` lookup-only refresh prune
-`tests/ci_store.py` read_key say_lines ask_verdict newest_verdict self_test
+`.github/workflows/ci.yml` ZEN_CCACHE cache-matched-key
+`.github/workflows/stores.yml` prune
+`tests/ci_store.py` read_key say_lines newest_verdict self_test
 
 ### VM-LANE-24
 `.github/workflows/ci.yml` CMAKE_CXX_COMPILER_LAUNCHER
@@ -285,4 +286,3 @@ zengine_sanitizer_runner_targets
 `tests/check_sanitizer_lane.cmake` zen_lane_expect (its fixed cases, the entry `sanitizer_lane`)
 `tests/lane_memory.py` PR_SET_CHILD_SUBREAPER same_memory self_test (its fixed cases, run by the job)
 `.github/workflows/ci.yml` lane_memory matrix lscpu
-`.github/workflows/stores.yml` asan_panes_info asan_panes_hand asan_rest

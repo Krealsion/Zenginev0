@@ -101,7 +101,8 @@ build this repository; Linux with GCC is the canonical lane. Beyond a compiler a
 needs:
 
 - **An installed Loom.** Zengine consumes Loom as a package: clone
-  [Loom](https://github.com/Krealsion/Loom) beside this checkout, then build and install it as
+  [Loom](https://github.com/Krealsion/Loom) beside this checkout, put it at
+  [the commit Zengine pins](build-and-test.md#the-loom-it-is-built-with), then build and install it as
   [the default configuration](build-and-test.md#the-default-an-installed-loom-package-zen_loom_devoff)
   shows. The tests need that Loom's kernel, which on Windows is an opt-in
   ([the population contract](../../CONTRIBUTING.md#what-a-green-means)).
@@ -267,9 +268,10 @@ A check's link ends in its job's id.
   MinGW-w64 jobs take longest.
 - **The merge waits only for the checks `gh pr checks <n> --required` lists**, and one skipped
   for a documentation-only change counts as passed.
-- **CI builds against Loom's current `main`**, resolved once when the run starts, so a red can
-  come from Loom moving; the run names the Loom commit it built, and a red from Loom is reported
-  as Loom's ([ownership and dependency direction](../../CONTRIBUTING.md#ownership)).
+- **CI builds against the Loom Zengine pins** in `cmake/ZengineLoom.cmake`, so a red comes from
+  this change unless the change moves the pin
+  ([the Loom it is built with](build-and-test.md#the-loom-it-is-built-with)); a defect found in Loom
+  is reported as Loom's ([ownership and dependency direction](../../CONTRIBUTING.md#ownership)).
 - **An advisory job is red only in the job list.** The MSVC job, the nightly run's, says in its
   name that it is advisory: its red does not fail the run, and it is still reported
   ([VM-LANE-05](../../agents/verification/lanes.md#vm-lane-05--a-job-under-continue-on-error-is-red-only-in-the-jobs-list)).
